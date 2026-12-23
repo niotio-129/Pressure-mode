@@ -1,0 +1,99 @@
+---====== Load spawner ======---
+
+local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/RegularVynixu/DOORS-Entity-Spawner-V2/main/init.luau"))()
+-
+---====== Create entity ======--
+
+local entity = Spawner:Create({
+    Entity = {
+        Name = "Pinkie",
+        Asset = "https://github.com/niotio-129/Pressure-mode/raw/refs/heads/main/Pinkie.rbxm",
+        HeightOffset = 0
+    },
+    Lights = {
+        Flicker = {Enabled = false, Duration = 1},
+        Shatter = false,
+        Repair = false
+    },
+    Earthquake = {Enabled = true},
+    CameraShake = {
+        Enabled = true,
+        Range = 90,
+        Values = {1.2, 18, 0.05, 0.8}
+    },
+    Movement = {
+        Speed = 100,
+        Delay = 2,
+        Reversed = false
+    },
+    Rebounding = {
+        Enabled = false,
+        Type = "Ambush",
+        Min = 1,
+        Max = 1,
+        Delay = 2
+    },
+    Damage = {
+        Enabled = true,
+        IgnoreHiding = false,
+        Range = 40,
+        Amount = 125
+    },
+    Crucifixion = {
+        Type = "Guiding",
+        Enabled = true,
+        Range = 40,
+        Resist = false,
+        Break = true
+    },
+    Death = {
+        Type = "Guiding",
+        Hints = {
+            "You died to Pinkie.",
+            "This one is rather unusual. It doesn't seem to rely on flickering lights.",
+            "Listen carefully for its approaching scream.",
+        "You should rely on your hearing rather than waiting for the lights."
+        },
+        Cause = ""
+    }
+})
+
+---====== Debug entity ======---
+
+entity:SetCallback("OnRebounding", function(startOfRebound: boolean)
+	-- Variables for the entity
+	local entityModel = entity.Model
+	local main = entityModel:WaitForChild("Main")
+	local attachment = main:WaitForChild("Attachment")
+	local AttachmentSwitch = main:WaitForChild("AttachmentSwitch")
+	local sounds = {
+  footsteps = main:WaitForChild("Footsteps"),
+  playSound = main:WaitForChild("PlaySound"),
+  switch = main:WaitForChild("Switch"),
+  switchBack = main:WaitForChild("SwitchBack")
+	}
+
+	-- Toggle particle emitters and lights within the entityModel
+	-- To switch between green & red state
+	for _, c in attachment:GetChildren() do
+  c.Enabled = (not startOfRebound)
+	end
+	for _, c in AttachmentSwitch:GetChildren() do
+  c.Enabled = startOfRebound
+	end
+
+	-- Play sounds
+	if startOfRebound == true then
+  sounds.footsteps.PlaybackSpeed = 0.35
+  sounds.playSound.PlaybackSpeed = 0.25
+  sounds.switch:Play()
+	else
+  sounds.footsteps.PlaybackSpeed = 0.25
+  sounds.playSound.PlaybackSpeed = 0.16
+  sounds.switchBack:Play()
+	end
+end)
+
+---====== Run entity ======---
+
+entity:Run(true)
