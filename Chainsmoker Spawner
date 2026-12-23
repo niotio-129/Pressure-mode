@@ -27,7 +27,7 @@ local entity = Spawner:Create({
 		Values = {1, 14, 0.2, 1.3} -- Magnitude, Roughness, FadeIn, FadeOut
 	},
 	Movement = {
-		Speed = 46,
+		Speed = 36,
 		Delay = 1,
 		Reversed = false
 	},
@@ -54,7 +54,7 @@ local entity = Spawner:Create({
 	Death = {
 		Type = "Guiding", -- "Curious"
 		Hints = {"You died to Chainsmoker.", "It appears to move considerably slower than the others.", "However, its smoke can make hiding much more difficult.", "Be careful when choosing when and where to hide."},
-		Cause = ""
+		Cause = "Chainsmoker"
 	}
 })
 
