@@ -1,0 +1,278 @@
+
+--==================================================
+-- PRESSURE MODE
+-- 5 ANGLER VARIANT EDITION
+-- DEBUGGING VERSION
+--==================================================
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+local LatestRoom = ReplicatedStorage.GameData.LatestRoom
+
+math.randomseed(math.floor(os.clock() * 1000000))
+
+-- CONFIGURATION
+
+local MIN_DOORS = 7
+local MAX_DOORS = 15
+
+local MIN_COOLDOWN = 60
+local MAX_COOLDOWN = 150
+
+local EXCLUDED_DOORS = {
+    [50] = true,
+    [100] = true
+}
+
+local SPECIAL_START_CHANCE = 5
+local SPECIAL_CHANCE_PER_DOOR = 5
+local SPECIAL_MAX_CHANCE = 50
+
+-- ENTITY CONFIGURATION
+
+local NORMAL_VARIANTS = {
+    {
+        name = "Angler",
+        weight = 45,
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Angler"
+    },
+    {
+        name = "Froger",
+        weight = 30,
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Froger"
+    },
+    {
+        name = "Pinkie",
+        weight = 25,
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Pinkie"
+    }
+}
+
+local SPECIAL_VARIANTS = {
+    {
+        name = "Blitz",
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Blitz"
+    },
+    {
+        name = "Chainsmoker",
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Chainsmoker"
+    }
+}
+
+-- SCHEDULER VARIABLES
+
+local doorsSinceSpawn = 0
+local targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
+local nextSpawnAt = 0
+local currentCooldown = 0
+
+local spawning = false
+local schedulerEnabled = true
+local hasSpawnedBefore = false
+
+local lastRoom = LatestRoom.Value
+local lastEntity = "NONE"
+
+-- DEBUG INDICATOR
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PressureModeStatus"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 100
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Name = "SchedulerStatus"
+StatusLabel.AnchorPoint = Vector2.new(0.5, 1)
+StatusLabel.Position = UDim2.new(0.5, 0, 1, -20)
+StatusLabel.Size = UDim2.new(0, 460, 0, 65)
+StatusLabel.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+StatusLabel.BackgroundTransparency = 0.15
+StatusLabel.BorderSizePixel = 0
+StatusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+StatusLabel.TextStrokeTransparency = 0.5
+StatusLabel.Font = Enum.Font.GothamBold
+StatusLabel.TextSize = 12
+StatusLabel.TextWrapped = true
+StatusLabel.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 6)
+Corner.Parent = StatusLabel
+
+-- ROOM CHECKS
+
+local function getCurrentDoor()
+    return tonumber(LatestRoom.Value) or 0
+end
+
+local function isExcludedDoor()
+    return EXCLUDED_DOORS[getCurrentDoor()] == true
+end
+
+-- VARIANT SELECTION
+
+local function chooseVariant()
+
+    if hasSpawnedBefore then
+
+        local specialChance = math.min(
+            SPECIAL_START_CHANCE +
+            doorsSinceSpawn * SPECIAL_CHANCE_PER_DOOR,
+            SPECIAL_MAX_CHANCE
+        )
+
+        if math.random(1, 100) <= specialChance then
+            return SPECIAL_VARIANTS[
+                math.random(1, #SPECIAL_VARIANTS)
+            ]
+        end
+    end
+
+    local totalWeight = 0
+
+    for _, variant in ipairs(NORMAL_VARIANTS) do
+        totalWeight += variant.weight
+    end
+
+    local roll = math.random(1, totalWeight)
+
+    for _, variant in ipairs(NORMAL_VARIANTS) do
+        roll -= variant.weight
+
+        if roll <= 0 then
+            return variant
+        end
+    end
+
+    return NORMAL_VARIANTS[1]
+end
+
+-- STATUS UPDATER
+
+local function updateStatus()
+
+    local remaining = math.max(
+        0,
+        nextSpawnAt - os.clock()
+    )
+
+    local currentDoor = getCurrentDoor()
+    local statusMessage
+
+    if not schedulerEnabled then
+        statusMessage = "DISABLED"
+    elseif spawning then
+        statusMessage = "LOADING ENTITY"
+    elseif isExcludedDoor() then
+        statusMessage = "DOOR " .. currentDoor .. " EXCLUDED"
+    elseif doorsSinceSpawn < targetDoors then
+        statusMessage = "WAITING FOR DOORS"
+    elseif remaining > 0 then
+        statusMessage = "WAITING FOR COOLDOWN"
+    else
+        statusMessage = "READY TO SPAWN"
+    end
+
+    local cooldownText = currentCooldown > 0
+        and string.format("%ds / %ds", math.ceil(remaining), currentCooldown)
+        or "NOT STARTED"
+
+    StatusLabel.Text = string.format(
+        "PRESSURE MODE | %s\nDOOR: %d | LAST: %s\nDOORS: %d/%d | COOLDOWN: %s",
+        statusMessage,
+        currentDoor,
+        lastEntity,
+        doorsSinceSpawn,
+        targetDoors,
+        cooldownText
+    )
+end
+
+-- SPAWN ENTITY
+
+local function spawnNode()
+
+    if not schedulerEnabled or spawning then return end
+    if isExcludedDoor() then return end
+    if doorsSinceSpawn < targetDoors then return end
+    if os.clock() < nextSpawnAt then return end
+
+    spawning = true
+
+    local variant = chooseVariant()
+    lastEntity = variant.name
+
+    print("[Pressure Mode] Selected: " .. variant.name)
+
+    doorsSinceSpawn = 0
+    targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
+    currentCooldown = math.random(
+        MIN_COOLDOWN,
+        MAX_COOLDOWN
+    )
+
+    nextSpawnAt = os.clock() + currentCooldown
+    hasSpawnedBefore = true
+
+    print("[Pressure Mode] Next cooldown: " .. currentCooldown)
+
+    updateStatus()
+
+    task.spawn(function()
+
+        local success, err = pcall(function()
+            local source = game:HttpGet(variant.url)
+            local loadedScript = loadstring(source)
+
+            assert(loadedScript, "Failed to compile " .. variant.name)
+
+            loadedScript()
+        end)
+
+        if success then
+            print("[Pressure Mode] " .. variant.name .. " triggered successfully.")
+        else
+            warn("[Pressure Mode] " .. variant.name .. " failed: " .. tostring(err))
+        end
+
+        spawning = false
+        updateStatus()
+    end)
+end
+
+-- ROOM DETECTION
+
+LatestRoom.Changed:Connect(function(newRoom)
+
+    if not schedulerEnabled then return end
+    if newRoom == lastRoom then return end
+
+    lastRoom = newRoom
+
+    if doorsSinceSpawn < targetDoors then
+        doorsSinceSpawn += 1
+    end
+
+    updateStatus()
+    spawnNode()
+end)
+
+-- LIVE STATUS AND SPAWN CHECK
+
+task.spawn(function()
+
+    while ScreenGui.Parent do
+        updateStatus()
+        spawnNode()
+        task.wait(0.5)
+    end
+end)
+
+updateStatus()
+
+print("[Pressure Mode] Debugging scheduler initialized.")
