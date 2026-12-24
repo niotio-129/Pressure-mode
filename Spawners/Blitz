@@ -27,8 +27,8 @@ local entity = Spawner:Create({
 		Values = {2.2, 25, 0.05, 0.7} -- Magnitude, Roughness, FadeIn, FadeOut
 	},
 	Movement = {
-		Speed = 288,
-		Delay = 6,
+		Speed = 218,
+		Delay = 3,
 		Reversed = false
 	},
 	Rebounding = {
