@@ -6,17 +6,15 @@
 --==================================================
 
 --==================================================
--- PRESSURE MODE INTRO
+-- PRESSURE MODE ALPHA INTRO
 --==================================================
 
-local BLUE = "\27[34m"
-local RESET = "\27[0m"
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
 
-print(BLUE .. "Pressure mode(Alpha)" .. RESET)
-
-task.wait(1)
-
-print(BLUE .. "only the anglers are present for now so don't expect any of the other dudes" .. RESET)
+local MainGame = require(
+    LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game
+)
 
 local randomMessages = {
     "waow",
@@ -27,8 +25,25 @@ local randomMessages = {
     "eek!"
 }
 
-print(BLUE .. randomMessages[math.random(1, #randomMessages)] .. RESET)
+-- First caption
+MainGame.caption("Pressure mode(Alpha)", true)
 
+task.wait(1)
+
+-- Second caption
+MainGame.caption(
+    "only the anglers are present for now so don't expect any of the other dudes",
+    true
+)
+
+task.wait(1)
+
+-- Random caption
+local randomMessage = randomMessages[
+    math.random(1, #randomMessages)
+]
+
+MainGame.caption(randomMessage, true)
 --==================================================
 -- MAIN SCHEDULER
 --==================================================
