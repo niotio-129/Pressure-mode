@@ -17,11 +17,11 @@ math.randomseed(math.floor(os.clock() * 1000000))
 -- CONFIGURATION
 --==================================================
 
-local MIN_DOORS = 3
-local MAX_DOORS = 8
+local MIN_DOORS = 7
+local MAX_DOORS = 16
 
-local MIN_COOLDOWN = 30
-local MAX_COOLDOWN = 120
+local MIN_COOLDOWN = 60
+local MAX_COOLDOWN = 150
 
 local EXCLUDED_DOORS = {
     [50] = true,
