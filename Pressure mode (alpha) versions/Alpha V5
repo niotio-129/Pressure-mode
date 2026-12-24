@@ -1,0 +1,184 @@
+
+--==================================================
+-- PRESSURE MODE
+-- 5 ANGLER VARIANT EDITION
+-- TESTER VERSION
+--==================================================
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LatestRoom = ReplicatedStorage.GameData.LatestRoom
+
+math.randomseed(math.floor(os.clock() * 1000000))
+
+-- CONFIGURATION
+
+local MIN_DOORS = 7
+local MAX_DOORS = 15
+
+local MIN_COOLDOWN = 60
+local MAX_COOLDOWN = 150
+
+local EXCLUDED_DOORS = {
+    [50] = true,
+    [100] = true
+}
+
+local SPECIAL_START_CHANCE = 5
+local SPECIAL_CHANCE_PER_DOOR = 5
+local SPECIAL_MAX_CHANCE = 50
+
+-- ENTITY CONFIGURATION
+
+local NORMAL_VARIANTS = {
+    {
+        name = "Angler",
+        weight = 45,
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Angler"
+    },
+    {
+        name = "Froger",
+        weight = 30,
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Froger"
+    },
+    {
+        name = "Pinkie",
+        weight = 25,
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Pinkie"
+    }
+}
+
+local SPECIAL_VARIANTS = {
+    {
+        name = "Blitz",
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Blitz"
+    },
+    {
+        name = "Chainsmoker",
+        url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Chainsmoker"
+    }
+}
+
+-- SCHEDULER VARIABLES
+
+local doorsSinceSpawn = 0
+local targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
+local nextSpawnAt = 0
+
+local spawning = false
+local hasSpawnedBefore = false
+local lastRoom = LatestRoom.Value
+
+-- ROOM CHECKS
+
+local function isExcludedDoor()
+    local currentDoor = tonumber(LatestRoom.Value) or 0
+    return EXCLUDED_DOORS[currentDoor] == true
+end
+
+-- VARIANT SELECTION
+
+local function chooseVariant()
+
+    if hasSpawnedBefore then
+
+        local specialChance = math.min(
+            SPECIAL_START_CHANCE +
+            doorsSinceSpawn * SPECIAL_CHANCE_PER_DOOR,
+            SPECIAL_MAX_CHANCE
+        )
+
+        if math.random(1, 100) <= specialChance then
+            return SPECIAL_VARIANTS[
+                math.random(1, #SPECIAL_VARIANTS)
+            ]
+        end
+    end
+
+    local roll = math.random(1, 100)
+
+    if roll <= 45 then
+        return NORMAL_VARIANTS[1]
+    elseif roll <= 75 then
+        return NORMAL_VARIANTS[2]
+    else
+        return NORMAL_VARIANTS[3]
+    end
+end
+
+-- SPAWN ENTITY
+
+local function spawnNode()
+
+    if spawning then return end
+    if isExcludedDoor() then return end
+    if doorsSinceSpawn < targetDoors then return end
+    if os.clock() < nextSpawnAt then return end
+
+    spawning = true
+
+    local variant = chooseVariant()
+
+    print("[Pressure Mode] Selected: " .. variant.name)
+
+    doorsSinceSpawn = 0
+    targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
+    local cooldown = math.random(
+        MIN_COOLDOWN,
+        MAX_COOLDOWN
+    )
+
+    nextSpawnAt = os.clock() + cooldown
+    hasSpawnedBefore = true
+
+    print("[Pressure Mode] Next cooldown: " .. cooldown)
+
+    task.spawn(function()
+
+        local success, err = pcall(function()
+
+            local source = game:HttpGet(variant.url)
+            local loadedScript = loadstring(source)
+
+            assert(loadedScript, "Failed to compile " .. variant.name)
+
+            loadedScript()
+        end)
+
+        if success then
+            print("[Pressure Mode] " .. variant.name .. " triggered successfully.")
+        else
+            warn("[Pressure Mode] " .. variant.name .. " failed: " .. tostring(err))
+        end
+
+        spawning = false
+    end)
+end
+
+-- ROOM DETECTION
+
+LatestRoom.Changed:Connect(function(newRoom)
+
+    if newRoom == lastRoom then return end
+
+    lastRoom = newRoom
+
+    if doorsSinceSpawn < targetDoors then
+        doorsSinceSpawn += 1
+    end
+
+    spawnNode()
+end)
+
+-- AUTOMATIC SPAWN CHECK
+
+task.spawn(function()
+
+    while true do
+        spawnNode()
+        task.wait(0.5)
+    end
+end)
+
+print("[Pressure Mode] Tester scheduler initialized.")
