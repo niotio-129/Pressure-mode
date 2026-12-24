@@ -34,9 +34,9 @@ local entity = Spawner:Create({
 	Rebounding = {
 		Enabled = true,
 		Type = "Ambush", -- "Blitz"
-		Min = 2,
-		Max = 3,
-		Delay = 1
+		Min = 1,
+		Max = 2,
+		Delay = 0
 	},
 	Damage = {
 		Enabled = true,
