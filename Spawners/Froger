@@ -7,7 +7,7 @@ local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/Regul
 local entity = Spawner:Create({
 	Entity = {
 		Name = "Froger",
-		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Froger.rbxm",
+		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Frogerv2.rbxm",
 		HeightOffset = 0
 	},
 	Lights = {
@@ -27,7 +27,7 @@ local entity = Spawner:Create({
 		Values = {1.6, 22, 0.1, 1} -- Magnitude, Roughness, FadeIn, FadeOut
 	},
 	Movement = {
-		Speed = 116,
+		Speed = 106,
 		Delay = 2,
 		Reversed = false
 	},
