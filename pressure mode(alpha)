@@ -2,7 +2,7 @@
 --==================================================
 -- PRESSURE MODE
 -- 5 ANGLER VARIANT EDITION
--- SCHEDULER V2
+-- SCHEDULER V3
 --==================================================
 
 local Players = game:GetService("Players")
@@ -20,8 +20,8 @@ math.randomseed(math.floor(os.clock() * 1000000))
 local MIN_DOORS = 3
 local MAX_DOORS = 8
 
--- Minimum time between encounter attempts
-local MIN_TIME_BETWEEN = 180
+local MIN_COOLDOWN = 30
+local MAX_COOLDOWN = 120
 
 -- Special variant probability
 local SPECIAL_START_CHANCE = 5
@@ -68,7 +68,8 @@ local SPECIAL_VARIANTS = {
 local doorsSinceSpawn = 0
 local targetDoors = math.random(MIN_DOORS, MAX_DOORS)
 
-local lastSpawnAt = -math.huge
+local nextSpawnAt = 0
+local currentCooldown = 0
 
 local spawning = false
 local schedulerEnabled = true
@@ -161,11 +162,9 @@ end
 
 local function updateStatus()
 
-    local now = os.clock()
-
     local remaining = math.max(
         0,
-        MIN_TIME_BETWEEN - (now - lastSpawnAt)
+        nextSpawnAt - os.clock()
     )
 
     if not schedulerEnabled then
@@ -176,27 +175,27 @@ local function updateStatus()
 
         statusMessage = "LOADING ENTITY"
 
-    elseif doorsSinceSpawn >= targetDoors
-        and remaining > 0 then
+    elseif doorsSinceSpawn < targetDoors then
+
+        statusMessage = "WAITING FOR DOORS"
+
+    elseif remaining > 0 then
 
         statusMessage = "WAITING FOR COOLDOWN"
 
-    elseif doorsSinceSpawn >= targetDoors then
-
-        statusMessage = "READY - NEXT DOOR"
-
     else
 
-        statusMessage = "SCHEDULER ACTIVE"
+        statusMessage = "READY TO SPAWN"
 
     end
 
     StatusLabel.Text = string.format(
-        "PRESSURE MODE | %s\nLAST: %s | DOORS: %d/%d",
+        "PRESSURE MODE | %s\nLAST: %s | DOORS: %d/%d | CD: %ds",
         statusMessage,
         lastEntity,
         doorsSinceSpawn,
-        targetDoors
+        targetDoors,
+        math.ceil(remaining)
     )
 
 end
@@ -214,11 +213,11 @@ local function spawnNode()
         return
     end
 
-    if os.clock() - lastSpawnAt < MIN_TIME_BETWEEN then
+    if os.clock() < nextSpawnAt then
         return
     end
 
-    -- Reserve encounter before executing anything.
+    -- Reserve encounter.
     spawning = true
 
     local variant = chooseVariant()
@@ -227,14 +226,25 @@ local function spawnNode()
 
     lastEntity = variant.name
 
-    -- Reset door target immediately.
+    -- Reset door requirement.
     doorsSinceSpawn = 0
     targetDoors = math.random(MIN_DOORS, MAX_DOORS)
 
-    -- Start cooldown immediately.
-    lastSpawnAt = os.clock()
+    -- Generate next cooldown.
+    currentCooldown = math.random(
+        MIN_COOLDOWN,
+        MAX_COOLDOWN
+    )
+
+    nextSpawnAt = os.clock() + currentCooldown
 
     hasSpawnedBefore = true
+
+    print(
+        "[Pressure Mode] Next cooldown: "
+        .. currentCooldown
+        .. " seconds"
+    )
 
     updateStatus()
 
@@ -258,18 +268,18 @@ local function spawnNode()
         if success then
 
             print(
-                "[Pressure Mode] " ..
-                variant.name ..
-                " triggered successfully."
+                "[Pressure Mode] "
+                .. variant.name
+                .. " triggered successfully."
             )
 
         else
 
             warn(
-                "[Pressure Mode] " ..
-                variant.name ..
-                " failed: " ..
-                tostring(err)
+                "[Pressure Mode] "
+                .. variant.name
+                .. " failed: "
+                .. tostring(err)
             )
 
         end
@@ -289,25 +299,22 @@ LatestRoom.Changed:Connect(function(newRoom)
 
     if not schedulerEnabled then return end
 
-    -- Ignore duplicate room notifications.
     if newRoom == lastRoom then return end
 
     lastRoom = newRoom
 
-    -- Never allow the counter to exceed its target.
     if doorsSinceSpawn < targetDoors then
         doorsSinceSpawn += 1
     end
 
     updateStatus()
 
-    -- Check whether an encounter is eligible.
     spawnNode()
 
 end)
 
 --==================================================
--- LIVE STATUS
+-- LIVE STATUS + SPAWN CHECK
 --==================================================
 
 task.spawn(function()
@@ -315,6 +322,7 @@ task.spawn(function()
     while ScreenGui.Parent do
 
         updateStatus()
+        spawnNode()
 
         task.wait(0.5)
 
@@ -324,4 +332,4 @@ end)
 
 updateStatus()
 
-print("[Pressure Mode] Scheduler V2 initialized.")
+print("[Pressure Mode] Scheduler V3 initialized.")
