@@ -7,7 +7,7 @@ local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/Regul
 local entity = Spawner:Create({
 	Entity = {
 		Name = "Pinkie",
-		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Pinkie.rbxm",
+		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/PinkieV2.rbxm",
 		HeightOffset = 0
 	},
 	Lights = {
@@ -27,7 +27,7 @@ local entity = Spawner:Create({
 		Values = {1.2, 18, 0.05, 0.8} -- Magnitude, Roughness, FadeIn, FadeOut
 	},
 	Movement = {
-		Speed = 80,
+		Speed = 70,
 		Delay = 2,
 		Reversed = false
 	},
