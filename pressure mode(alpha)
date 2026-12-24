@@ -2,7 +2,7 @@
 --==================================================
 -- PRESSURE MODE
 -- 5 ANGLER VARIANT EDITION
--- REVISED SCHEDULER
+-- SCHEDULER V2
 --==================================================
 
 local Players = game:GetService("Players")
@@ -11,18 +11,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 local LatestRoom = ReplicatedStorage.GameData.LatestRoom
 
-math.randomseed(os.clock() * 100000)
+math.randomseed(math.floor(os.clock() * 1000000))
 
 --==================================================
 -- CONFIGURATION
 --==================================================
 
-local INITIAL_NODE_TIMER = 300
+local MIN_DOORS = 3
+local MAX_DOORS = 8
 
--- Encounter spacing
-local MIN_DOORS_BETWEEN = 8
-local MIN_TIME_BETWEEN = 150
-local ENCOUNTER_LOCKOUT = 120
+-- Minimum time between encounter attempts
+local MIN_TIME_BETWEEN = 180
 
 -- Special variant probability
 local SPECIAL_START_CHANCE = 5
@@ -66,20 +65,19 @@ local SPECIAL_VARIANTS = {
 -- SCHEDULER VARIABLES
 --==================================================
 
-local remainingTimer = INITIAL_NODE_TIMER
-local timerUpdatedAt = os.clock()
-
 local doorsSinceSpawn = 0
+local targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
 local lastSpawnAt = -math.huge
 
-local hasSpawnedBefore = false
 local spawning = false
-
-local nextAllowedSpawn = 0
-local encounterLockUntil = 0
-
 local schedulerEnabled = true
+local hasSpawnedBefore = false
+
+local lastRoom = LatestRoom.Value
+
 local statusMessage = "INITIALIZING"
+local lastEntity = "NONE"
 
 --==================================================
 -- STATUS INDICATOR
@@ -93,91 +91,25 @@ ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Name = "SchedulerStatus"
-
 StatusLabel.AnchorPoint = Vector2.new(0.5, 1)
 StatusLabel.Position = UDim2.new(0.5, 0, 1, -20)
-StatusLabel.Size = UDim2.new(0, 430, 0, 32)
+StatusLabel.Size = UDim2.new(0, 440, 0, 42)
 
 StatusLabel.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-StatusLabel.BackgroundTransparency = 0.2
-
+StatusLabel.BackgroundTransparency = 0.15
 StatusLabel.BorderSizePixel = 0
 
 StatusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 StatusLabel.TextStrokeTransparency = 0.5
-
 StatusLabel.Font = Enum.Font.GothamBold
-StatusLabel.TextSize = 13
-
-StatusLabel.Text = "PRESSURE MODE | INITIALIZING"
+StatusLabel.TextSize = 12
+StatusLabel.TextWrapped = true
 
 StatusLabel.Parent = ScreenGui
 
 local Corner = Instance.new("UICorner")
 Corner.CornerRadius = UDim.new(0, 6)
 Corner.Parent = StatusLabel
-
---==================================================
--- STATUS UPDATER
---==================================================
-
-local function updateStatus()
-
-    local now = os.clock()
-
-    local timer = math.max(
-        0,
-        remainingTimer - (now - timerUpdatedAt)
-    )
-
-    local minutes = math.floor(timer / 60)
-    local seconds = math.floor(timer % 60)
-
-    local timerText = string.format(
-        "%02d:%02d",
-        minutes,
-        seconds
-    )
-
-    if not schedulerEnabled then
-
-        statusMessage = "SCHEDULER DISABLED"
-
-    elseif spawning then
-
-        statusMessage = "LOADING ENTITY..."
-
-    elseif now < encounterLockUntil then
-
-        statusMessage = "ENCOUNTER LOCKOUT"
-
-    elseif now < nextAllowedSpawn then
-
-        statusMessage = "WAITING FOR COOLDOWN"
-
-    elseif doorsSinceSpawn < MIN_DOORS_BETWEEN then
-
-        statusMessage = "WAITING FOR DOORS"
-
-    elseif timer <= 0 then
-
-        statusMessage = "NODE READY"
-
-    else
-
-        statusMessage = "SCHEDULER ACTIVE"
-
-    end
-
-    StatusLabel.Text = string.format(
-        "PRESSURE MODE | %s | %s | DOORS: %d/%d",
-        statusMessage,
-        timerText,
-        doorsSinceSpawn,
-        MIN_DOORS_BETWEEN
-    )
-
-end
 
 --==================================================
 -- VARIANT SELECTION
@@ -200,7 +132,6 @@ local function chooseVariant()
             ]
 
         end
-
     end
 
     local totalWeight = 0
@@ -222,45 +153,90 @@ local function chooseVariant()
     end
 
     return NORMAL_VARIANTS[1]
+end
+
+--==================================================
+-- STATUS UPDATER
+--==================================================
+
+local function updateStatus()
+
+    local now = os.clock()
+
+    local remaining = math.max(
+        0,
+        MIN_TIME_BETWEEN - (now - lastSpawnAt)
+    )
+
+    if not schedulerEnabled then
+
+        statusMessage = "DISABLED"
+
+    elseif spawning then
+
+        statusMessage = "LOADING ENTITY"
+
+    elseif doorsSinceSpawn >= targetDoors
+        and remaining > 0 then
+
+        statusMessage = "WAITING FOR COOLDOWN"
+
+    elseif doorsSinceSpawn >= targetDoors then
+
+        statusMessage = "READY - NEXT DOOR"
+
+    else
+
+        statusMessage = "SCHEDULER ACTIVE"
+
+    end
+
+    StatusLabel.Text = string.format(
+        "PRESSURE MODE | %s\nLAST: %s | DOORS: %d/%d",
+        statusMessage,
+        lastEntity,
+        doorsSinceSpawn,
+        targetDoors
+    )
 
 end
 
 --==================================================
--- ENTITY SPAWNING
+-- SPAWN ENTITY
 --==================================================
 
 local function spawnNode()
 
-    local now = os.clock()
-
     if not schedulerEnabled then return end
     if spawning then return end
-    if now < nextAllowedSpawn then return end
-    if now < encounterLockUntil then return end
-    if doorsSinceSpawn < MIN_DOORS_BETWEEN then return end
-    if remainingTimer > 0 then return end
 
+    if doorsSinceSpawn < targetDoors then
+        return
+    end
+
+    if os.clock() - lastSpawnAt < MIN_TIME_BETWEEN then
+        return
+    end
+
+    -- Reserve encounter before executing anything.
     spawning = true
-    updateStatus()
 
     local variant = chooseVariant()
 
     print("[Pressure Mode] Selected: " .. variant.name)
 
-    -- Reserve the next encounter immediately.
-    -- This prevents duplicate door events.
+    lastEntity = variant.name
 
-    lastSpawnAt = now
+    -- Reset door target immediately.
+    doorsSinceSpawn = 0
+    targetDoors = math.random(MIN_DOORS, MAX_DOORS)
 
-    nextAllowedSpawn = now + MIN_TIME_BETWEEN
-    encounterLockUntil = now + ENCOUNTER_LOCKOUT
+    -- Start cooldown immediately.
+    lastSpawnAt = os.clock()
 
     hasSpawnedBefore = true
 
-    doorsSinceSpawn = 0
-
-    remainingTimer = INITIAL_NODE_TIMER
-    timerUpdatedAt = now
+    updateStatus()
 
     task.spawn(function()
 
@@ -306,47 +282,32 @@ local function spawnNode()
 end
 
 --==================================================
--- DOOR DETECTION
+-- ROOM DETECTION
 --==================================================
 
-LatestRoom.Changed:Connect(function()
+LatestRoom.Changed:Connect(function(newRoom)
 
     if not schedulerEnabled then return end
 
-    local now = os.clock()
+    -- Ignore duplicate room notifications.
+    if newRoom == lastRoom then return end
 
-    -- Count doors since the last encounter.
+    lastRoom = newRoom
 
-    doorsSinceSpawn += 1
-
-    -- Update elapsed timer.
-
-    local elapsed = now - timerUpdatedAt
-
-    remainingTimer = math.max(
-        0,
-        remainingTimer - elapsed
-    )
-
-    timerUpdatedAt = now
-
-    -- Pressure-style timer reduction.
-    -- Never allow the timer to become negative.
-
-    remainingTimer =
-        math.floor(remainingTimer / 60) * 60
+    -- Never allow the counter to exceed its target.
+    if doorsSinceSpawn < targetDoors then
+        doorsSinceSpawn += 1
+    end
 
     updateStatus()
 
-    -- Attempt an encounter only if ALL
-    -- scheduling requirements are satisfied.
-
+    -- Check whether an encounter is eligible.
     spawnNode()
 
 end)
 
 --==================================================
--- LIVE STATUS DISPLAY
+-- LIVE STATUS
 --==================================================
 
 task.spawn(function()
@@ -361,4 +322,6 @@ task.spawn(function()
 
 end)
 
-print("[Pressure Mode] Scheduler initialized.")
+updateStatus()
+
+print("[Pressure Mode] Scheduler V2 initialized.")
