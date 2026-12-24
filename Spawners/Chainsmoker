@@ -7,7 +7,7 @@ local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/Regul
 local entity = Spawner:Create({
 	Entity = {
 		Name = "Chainsmoker",
-		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Chainsmoker.rbxm",
+		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Chainsmokerv2.rbxm",
 		HeightOffset = 0
 	},
 	Lights = {
