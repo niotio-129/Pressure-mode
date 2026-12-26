@@ -1,0 +1,536 @@
+
+--==================================================
+-- PRESSURE MODE
+-- DEBUGGING VERSION + PRESSURE DIALOGUE
+--==================================================
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local LatestRoom = ReplicatedStorage.GameData.LatestRoom
+
+math.randomseed(math.floor(os.clock() * 1000000))
+
+-- CONFIGURATION
+
+local MIN_DOORS = 7
+local MAX_DOORS = 15
+
+local MIN_COOLDOWN = 60
+local MAX_COOLDOWN = 150
+
+local EXCLUDED_DOORS = {
+    [50] = true,
+    [100] = true
+}
+
+local SPECIAL_START_CHANCE = 5
+local SPECIAL_CHANCE_PER_DOOR = 5
+local SPECIAL_MAX_CHANCE = 50
+
+-- A-60 CONFIGURATION
+
+local A60_CHANCE = 50
+-- 50 / 10000 = 0.5%
+
+local A60_URL =
+"https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/A-60"
+
+local A60_VARIANT = {
+    name = "A-60",
+    url = A60_URL
+}
+
+-- A-60 DIALOGUE POOLS
+
+local A60_DIALOGUE = {
+
+    Spawn = {
+        "Well, well. Look who I found.",
+        "I wasn't expecting to see you here.",
+        "You again? This should be interesting.",
+        "It's been a while, hasn't it?",
+        "Oh, don't look so surprised.",
+        "I have a feeling we'll meet again."
+    },
+
+    Chase = {
+        "Coming up.",
+        "Ready or not?",
+        "You might want to hurry.",
+        "Don't keep me waiting.",
+        "Let's see how fast you are.",
+        "I hope you're paying attention.",
+        "This is where things get interesting.",
+        "You have somewhere to be, don't you?",
+        "A little faster would be nice.",
+        "I wouldn't stand there if I were you."
+    },
+
+    Passed = {
+        "Well played. Until next time.",
+        "You got lucky. Enjoy it.",
+        "I suppose I'll let you go.",
+        "That was closer than I'd like to admit.",
+        "Still standing? Impressive.",
+        "Don't get too comfortable.",
+        "I'll see you around.",
+        "You really are persistent.",
+        "Another missed opportunity. How unfortunate."
+    },
+
+    Killed = {
+        "Oh dear. That's unfortunate.",
+        "I suppose we won't be talking anymore.",
+        "What a disappointing ending.",
+        "Maybe next time you'll be quicker."
+    }
+}
+
+-- DIALOGUE GUI
+
+local dialogueGui
+local dialogueLabel
+local dialogueToken = 0
+
+local function setupDialogue()
+
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+    local oldGui = playerGui:FindFirstChild("PressureA60Dialogue")
+
+    if oldGui then
+        oldGui:Destroy()
+    end
+
+    dialogueGui = Instance.new("ScreenGui")
+    dialogueGui.Name = "PressureA60Dialogue"
+    dialogueGui.ResetOnSpawn = false
+    dialogueGui.IgnoreGuiInset = true
+    dialogueGui.Parent = playerGui
+
+    dialogueLabel = Instance.new("TextLabel")
+
+    dialogueLabel.Name = "Dialogue"
+    dialogueLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+    dialogueLabel.Position = UDim2.new(0.5, 0, 0.85, 0)
+    dialogueLabel.Size = UDim2.new(0.9, 0, 0, 55)
+
+    dialogueLabel.BackgroundTransparency = 1
+    dialogueLabel.TextColor3 = Color3.fromRGB(235, 235, 235)
+    dialogueLabel.TextStrokeColor3 = Color3.fromRGB(40, 0, 0)
+    dialogueLabel.TextStrokeTransparency = 0.15
+
+    dialogueLabel.Font = Enum.Font.Code
+    dialogueLabel.TextScaled = true
+    dialogueLabel.TextWrapped = true
+
+    dialogueLabel.TextTransparency = 1
+    dialogueLabel.Parent = dialogueGui
+end
+
+setupDialogue()
+
+local function A60Say(message, duration)
+
+    dialogueToken += 1
+
+    local currentToken = dialogueToken
+
+    dialogueLabel.Text = message
+    dialogueLabel.TextTransparency = 1
+
+    TweenService:Create(
+        dialogueLabel,
+        TweenInfo.new(0.2),
+        {TextTransparency = 0}
+    ):Play()
+
+    task.delay(duration or 3, function()
+
+        if dialogueToken ~= currentToken then
+            return
+        end
+
+        local fade = TweenService:Create(
+            dialogueLabel,
+            TweenInfo.new(0.4),
+            {TextTransparency = 1}
+        )
+
+        fade:Play()
+    end)
+end
+
+local function randomLine(category)
+
+    local lines = A60_DIALOGUE[category]
+
+    if not lines then
+        return nil
+    end
+
+    return lines[math.random(1, #lines)]
+end
+
+-- GLOBAL DIALOGUE BRIDGE
+
+_G.PressureA60Killed = false
+
+_G.PressureA60Say = function(category)
+
+    local message = randomLine(category)
+
+    if not message then
+        return
+    end
+
+    local duration = 3
+
+    if category == "Spawn" then
+        duration = 3.5
+    elseif category == "Killed" then
+        duration = 4
+    end
+
+    A60Say(message, duration)
+end
+
+-- SCHEDULER VARIABLES
+
+local doorsSinceSpawn = 0
+local targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
+local nextSpawnAt = 0
+local currentCooldown = 0
+
+local spawning = false
+local schedulerEnabled = true
+local hasSpawnedBefore = false
+
+local lastRoom = LatestRoom.Value
+local lastEntity = "NONE"
+
+-- DEBUG INDICATOR
+
+local oldIndicator = LocalPlayer.PlayerGui:FindFirstChild("PressureModeStatus")
+
+if oldIndicator then
+    oldIndicator:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PressureModeStatus"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 100
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Name = "SchedulerStatus"
+StatusLabel.AnchorPoint = Vector2.new(0.5, 1)
+StatusLabel.Position = UDim2.new(0.5, 0, 1, -20)
+StatusLabel.Size = UDim2.new(0, 460, 0, 80)
+StatusLabel.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+StatusLabel.BackgroundTransparency = 0.15
+StatusLabel.BorderSizePixel = 0
+StatusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+StatusLabel.TextStrokeTransparency = 0.5
+StatusLabel.Font = Enum.Font.GothamBold
+StatusLabel.TextSize = 12
+StatusLabel.TextWrapped = true
+StatusLabel.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 6)
+Corner.Parent = StatusLabel
+
+-- ROOM CHECKS
+
+local function getCurrentDoor()
+
+    return tonumber(LatestRoom.Value) or 0
+end
+
+local function isExcludedDoor()
+
+    return EXCLUDED_DOORS[getCurrentDoor()] == true
+end
+
+-- VARIANT SELECTION
+
+local function chooseVariant()
+
+    -- A-60 RARE ENCOUNTER
+
+    if math.random(1, 10000) <= A60_CHANCE then
+        return A60_VARIANT
+    end
+
+    -- SPECIAL VARIANTS
+
+    if hasSpawnedBefore then
+
+        local specialChance = math.min(
+            SPECIAL_START_CHANCE +
+            doorsSinceSpawn * SPECIAL_CHANCE_PER_DOOR,
+            SPECIAL_MAX_CHANCE
+        )
+
+        if math.random(1, 100) <= specialChance then
+
+            local special = {
+                {
+                    name = "Blitz",
+                    url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Blitz"
+                },
+                {
+                    name = "Chainsmoker",
+                    url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Chainsmoker"
+                }
+            }
+
+            return special[math.random(1, #special)]
+        end
+    end
+
+    -- NORMAL VARIANTS
+
+    local roll = math.random(1, 100)
+
+    if roll <= 45 then
+
+        return {
+            name = "Angler",
+            url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Angler"
+        }
+
+    elseif roll <= 75 then
+
+        return {
+            name = "Froger",
+            url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Froger"
+        }
+
+    else
+
+        return {
+            name = "Pinkie",
+            url = "https://raw.githubusercontent.com/niotio-129/Pressure-mode/refs/heads/main/Spawners/Pinkie"
+        }
+    end
+end
+
+-- STATUS UPDATER
+
+local function updateStatus()
+
+    if not StatusLabel or not StatusLabel.Parent then
+        return
+    end
+
+    local remaining = math.max(
+        0,
+        nextSpawnAt - os.clock()
+    )
+
+    local currentDoor = getCurrentDoor()
+    local statusMessage
+
+    if not schedulerEnabled then
+        statusMessage = "DISABLED"
+
+    elseif spawning then
+        statusMessage = "LOADING ENTITY"
+
+    elseif isExcludedDoor() then
+        statusMessage = "DOOR " .. currentDoor .. " EXCLUDED"
+
+    elseif doorsSinceSpawn < targetDoors then
+        statusMessage = "WAITING FOR DOORS"
+
+    elseif remaining > 0 then
+        statusMessage = "WAITING FOR COOLDOWN"
+
+    else
+        statusMessage = "READY TO SPAWN"
+    end
+
+    local cooldownText = currentCooldown > 0
+        and string.format(
+            "%ds / %ds",
+            math.ceil(remaining),
+            currentCooldown
+        )
+        or "NOT STARTED"
+
+    StatusLabel.Text = string.format(
+        "PRESSURE MODE | %s\nDOOR: %d | LAST: %s\nDOORS: %d/%d | COOLDOWN: %s\nA-60 SPAWN CHANCE: 0.5%%",
+        statusMessage,
+        currentDoor,
+        lastEntity,
+        doorsSinceSpawn,
+        targetDoors,
+        cooldownText
+    )
+end
+
+-- A-60 SPAWNER DIALOGUE INJECTION
+
+local function prepareA60Source(source)
+
+    local spawnCount
+    local chaseCount
+    local passedCount
+    local killedCount
+
+    source, spawnCount = source:gsub(
+        'print%("Entity has spawned"%)',
+        '_G.PressureA60Say("Spawn")'
+    )
+
+    source, chaseCount = source:gsub(
+        'print%("Entity has started moving"%)',
+        '_G.PressureA60Say("Chase")'
+    )
+
+    source, passedCount = source:gsub(
+        'print%("Entity is despawning"%)',
+        'if not _G.PressureA60Killed then _G.PressureA60Say("Passed") end'
+    )
+
+    source, killedCount = source:gsub(
+        'print%("Entity has killed the player"%)',
+        '_G.PressureA60Killed = true; _G.PressureA60Say("Killed")'
+    )
+
+    assert(spawnCount == 1,
+        "A-60 spawn callback marker not found")
+
+    assert(chaseCount == 1,
+        "A-60 movement callback marker not found")
+
+    assert(passedCount == 1,
+        "A-60 despawn callback marker not found")
+
+    assert(killedCount == 1,
+        "A-60 death callback marker not found")
+
+    return source
+end
+
+-- SPAWN ENTITY
+
+local function spawnNode()
+
+    if not schedulerEnabled or spawning then return end
+    if isExcludedDoor() then return end
+    if doorsSinceSpawn < targetDoors then return end
+    if os.clock() < nextSpawnAt then return end
+
+    spawning = true
+
+    local variant = chooseVariant()
+    lastEntity = variant.name
+
+    print("[Pressure Mode] Selected: " .. variant.name)
+
+    doorsSinceSpawn = 0
+    targetDoors = math.random(MIN_DOORS, MAX_DOORS)
+
+    currentCooldown = math.random(
+        MIN_COOLDOWN,
+        MAX_COOLDOWN
+    )
+
+    nextSpawnAt = os.clock() + currentCooldown
+    hasSpawnedBefore = true
+
+    print("[Pressure Mode] Next cooldown: " .. currentCooldown)
+
+    updateStatus()
+
+    task.spawn(function()
+
+        local success, err = pcall(function()
+
+            local source = game:HttpGet(variant.url)
+
+            if variant.name == "A-60" then
+
+                _G.PressureA60Killed = false
+
+                source = prepareA60Source(source)
+
+                print("[Pressure Mode] A-60 dialogue callbacks injected.")
+            end
+
+            local loadedScript = loadstring(source)
+
+            assert(
+                loadedScript,
+                "Failed to compile " .. variant.name
+            )
+
+            loadedScript()
+        end)
+
+        if success then
+
+            print(
+                "[Pressure Mode] " ..
+                variant.name ..
+                " triggered successfully."
+            )
+
+        else
+
+            warn(
+                "[Pressure Mode] " ..
+                variant.name ..
+                " failed: " ..
+                tostring(err)
+            )
+        end
+
+        spawning = false
+        updateStatus()
+    end)
+end
+
+-- ROOM DETECTION
+
+LatestRoom.Changed:Connect(function(newRoom)
+
+    if not schedulerEnabled then return end
+    if newRoom == lastRoom then return end
+
+    lastRoom = newRoom
+
+    if doorsSinceSpawn < targetDoors then
+        doorsSinceSpawn += 1
+    end
+
+    updateStatus()
+    spawnNode()
+end)
+
+-- LIVE STATUS AND SPAWN CHECK
+
+task.spawn(function()
+
+    while ScreenGui.Parent do
+
+        updateStatus()
+        spawnNode()
+
+        task.wait(0.5)
+    end
+end)
+
+updateStatus()
+
+print("[Pressure Mode] Debugging scheduler initialized.")
+print("[Pressure Mode] A-60 dialogue enabled.")
+print("[Pressure Mode] A-60 spawn chance: 0.5%")
