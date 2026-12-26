@@ -98,8 +98,8 @@ entity:SetCallback("OnStartMoving", function()
 				if part then
 					local targetCFrame = hrp.CFrame
 					local distance = (targetCFrame.Position - part.Position).Magnitude
-					local SPEED_STUDS_PER_SECOND = 20
-					local duration = math.max(0.4, distance / SPEED_STUDS_PER_SECOND)
+					local SPEED_STUDS_PER_SECOND = 209
+					local duration = math.max(0.05, distance / SPEED_STUDS_PER_SECOND)
 
 					local tween = TweenService:Create(
 						part,
