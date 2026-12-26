@@ -1,0 +1,398 @@
+---====== Load spawner ======---
+
+local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/RegularVynixu/DOORS-Entity-Spawner-V2/main/init.luau"))()
+
+---====== Create entity ======---
+
+local entity = Spawner:Create({
+	Entity = {
+		Name = "A-60",
+		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer models/Pressure60(Pressure mode ver).rbxm",
+		HeightOffset = 0
+	},
+	Lights = {
+		Flicker = {
+			Enabled = false,
+			Duration = 1
+		},
+		Shatter = false,
+		Repair = false
+	},
+	Earthquake = {
+		Enabled = true
+	},
+	CameraShake = {
+		Enabled = true,
+		Range = 130,
+		Values = {2.2, 25, 0.05, 0.7} -- Magnitude, Roughness, FadeIn, FadeOut
+	},
+	Movement = {
+		Speed = 209,
+		Delay = 6,
+		Reversed = false
+	},
+	Rebounding = {
+		Enabled = false,
+		Type = "Ambush", -- "Blitz"
+		Min = 1,
+		Max = 1,
+		Delay = 1
+	},
+	Damage = {
+		Enabled = true,
+		IgnoreHiding = false,
+		Range = 40,
+		Amount = 125
+	},
+	Crucifixion = {
+        Type = "Guiding",
+		Enabled = true,
+		Range = 40,
+		Resist = false,
+		Break = false 
+	},
+	Death = {
+		Type = "Guiding", -- "Curious"
+		Hints = {"You died to who you call The MultiMonster.", "That one moves exceptionally quickly.", "Don't mistake the longer warning for extra time to react.", "Find somewhere to hide immediately and be attentive to its distinct static sound."},
+		Cause = "A-60"
+	}
+})
+
+---====== Setup Services ======---
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+---====== Debug entity ======---
+
+entity:SetCallback("OnSpawned", function()
+	print("Entity has spawned")
+
+	pcall(function()
+	
+		game.Workspace["A-60"]:Destroy()
+	end)
+end)
+
+entity:SetCallback("OnStartMoving", function()
+	print("Entity has started moving")
+
+	task.spawn(function()
+		while entity and entity.Model and entity.Model.Parent do
+			local char = LocalPlayer.Character
+			local isHiding = char and char:GetAttribute("Hiding")
+
+			if not isHiding and char and char:FindFirstChild("HumanoidRootPart") then
+				local hrp = char.HumanoidRootPart
+
+				local model = entity.Model
+				local part = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart") or model:FindFirstChild("A-60")
+				part.CanCollide = false
+
+				if part then
+					local targetCFrame = hrp.CFrame
+					local distance = (targetCFrame.Position - part.Position).Magnitude
+					local SPEED_STUDS_PER_SECOND = 209
+					local duration = math.max(0.05, distance / SPEED_STUDS_PER_SECOND)
+
+					local tween = TweenService:Create(
+						part,
+						TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut),
+						{CFrame = targetCFrame}
+					)
+					tween:Play()
+					tween.Completed:Wait()
+				else
+					task.wait(0.1)
+				end
+			else
+				task.wait(0.2)
+			end
+		end
+	end)
+end)
+
+entity:SetCallback("OnEnterRoom", function(room: Model, firstTime: boolean)
+	if firstTime == true then
+		print("Entity has entered room: ".. room.Name.. " for the first time")
+	else
+		print("Entity has entered room: ".. room.Name.. " again")
+	end
+end)
+
+entity:SetCallback("OnLookAt", function(lineOfSight: boolean)
+	if lineOfSight == true then
+		print("Player is looking at entity")
+	else
+		print("Player view is obstructed by something")
+	end
+end)
+
+entity:SetCallback("OnRebounding", function(startOfRebound: boolean)
+	if startOfRebound == true then
+		print("Entity has started rebounding")
+	else
+		print("Entity has finished rebounding")
+	end
+end)
+
+entity:SetCallback("OnDespawning", function()
+	print("Entity is despawning")
+end)
+
+entity:SetCallback("OnDespawned", function()
+	print("Entity has despawned")
+end)
+
+entity:SetCallback("OnDamagePlayer", function(newHealth: number)
+	if newHealth <= 0 then
+		print("Entity has killed the player")
+
+		local sound = Instance.new("Sound")
+		sound.SoundId = "rbxassetid://0"
+		sound.Volume = 10
+		sound.PlaybackSpeed = 1
+		sound.Parent = workspace
+		sound:Play()
+
+		local screenGui = Instance.new("ScreenGui")
+		screenGui.Name = "Aihoi"
+		screenGui.IgnoreGuiInset = true
+		screenGui.DisplayOrder = 999999
+		screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+		local imageLabel = Instance.new("ImageLabel")
+		imageLabel.BackgroundTransparency = 1
+		imageLabel.BorderSizePixel = 0
+		imageLabel.Position = UDim2.new(0, 0, 0, 0)
+		imageLabel.Size = UDim2.new(1, 0, 1, 0)
+		imageLabel.ScaleType = Enum.ScaleType.Stretch
+		imageLabel.ImageTransparency = 0
+		imageLabel.Image = "rbxassetid://0"
+		imageLabel.Visible = true
+		imageLabel.Parent = screenGui
+
+		task.wait(5)
+		screenGui:Destroy()
+		sound:Destroy()
+	else
+		print("Entity has damaged the player")
+	end
+end)
+
+
+--==================================================
+-- A-60 DIALOGUE SYSTEM
+-- PRESSURE-STYLE RED TEXT
+--==================================================
+
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local dialogueGui = Instance.new("ScreenGui")
+dialogueGui.Name = "A60Dialogue"
+dialogueGui.IgnoreGuiInset = true
+dialogueGui.ResetOnSpawn = false
+dialogueGui.DisplayOrder = 999998
+dialogueGui.Parent = PlayerGui
+
+local currentDialogue = nil
+local playerDied = false
+local dialogueShown = false
+
+local function ShowA60Dialogue(message, duration)
+    if currentDialogue then
+        currentDialogue:Destroy()
+        currentDialogue = nil
+    end
+
+    local label = Instance.new("TextLabel")
+    label.Name = "A60Text"
+    label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
+
+    -- Lower middle of the screen
+    label.AnchorPoint = Vector2.new(0.5, 0.5)
+    label.Position = UDim2.new(0.5, 0, 0.85, 0)
+    label.Size = UDim2.new(0.85, 0, 0, 65)
+
+    -- Pressure A-60 red text
+    label.TextColor3 = Color3.fromRGB(255, 35, 35)
+    label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    label.TextStrokeTransparency = 0.05
+
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 23
+    label.TextWrapped = true
+    label.TextScaled = false
+    label.TextXAlignment = Enum.TextXAlignment.Center
+    label.TextYAlignment = Enum.TextYAlignment.Center
+
+    label.Text = message
+    label.Parent = dialogueGui
+
+    currentDialogue = label
+
+    task.delay(duration or 3, function()
+        if currentDialogue == label then
+            label:Destroy()
+            currentDialogue = nil
+        end
+    end)
+end
+
+local function RandomDialogue(dialogues)
+    return dialogues[math.random(1, #dialogues)]
+end
+
+--==================================================
+-- SPAWN DIALOGUES
+-- Original Pressure A-60 warning style
+--==================================================
+
+local SpawnDialogues = {
+    "coming up.",
+    "think fast.",
+    "incoming.",
+    "ready?",
+    "heads up.",
+    "coming through."
+}
+
+--==================================================
+-- SUCCESSFUL SURVIVAL DIALOGUES
+--==================================================
+
+local SurvivalDialogues = {
+    "like my new mechanic?",
+    "did I startle you?",
+    "shocker I know.",
+    "the developer gave me new mechanics.",
+    "ssshh don't tell pandemonium or harbinger that I stole from them.",
+    "Back to doors are we?",
+    "I'll be seeing you at the blacksite.",
+    "well then, expect my pals to be on the look out for you."
+}
+
+--==================================================
+-- DEATH DIALOGUES
+--==================================================
+
+local DeathDialogues = {
+    "miss me? I miss you too.",
+    "startled you, didn't I?",
+    "what? expecting me to use that old mechanic? it's getting old.",
+    "we've been doing the same dance since 2020, when will you learn?",
+    "personally? rush types are getting old.",
+    "I used to do THAT old mechanic when it was cool.",
+    "don't confuse me for the knockoff inside the archives."
+}
+
+--==================================================
+-- ON SPAWNED
+--==================================================
+
+entity:SetCallback("OnSpawned", function()
+    print("Entity has spawned")
+
+    dialogueShown = false
+    playerDied = false
+
+    ShowA60Dialogue(RandomDialogue(SpawnDialogues), 3)
+
+    -- Preserve original automatic cleanup
+    task.spawn(function()
+        task.wait(30)
+
+        pcall(function()
+            game.Workspace["A-60"]:Destroy()
+        end)
+    end)
+end)
+
+--==================================================
+-- ON DESPAWNED
+-- Successful survival dialogue
+--==================================================
+
+entity:SetCallback("OnDespawned", function()
+    print("Entity has despawned")
+
+    if playerDied or dialogueShown then
+        return
+    end
+
+    dialogueShown = true
+
+    ShowA60Dialogue(RandomDialogue(SurvivalDialogues), 4)
+end)
+
+--==================================================
+-- ON DAMAGE PLAYER
+-- Death dialogue + ORIGINAL JUMPSCARE
+--==================================================
+
+entity:SetCallback("OnDamagePlayer", function(newHealth: number)
+
+    if newHealth <= 0 then
+        print("Entity has killed the player")
+
+        if not playerDied then
+            playerDied = true
+
+            ShowA60Dialogue(RandomDialogue(DeathDialogues), 5)
+        end
+
+        -- Original jumpscare sound
+        local sound = Instance.new("Sound")
+        sound.SoundId = "rbxassetid://0"
+        sound.Volume = 5
+        sound.PlaybackSpeed = 1
+        sound.Parent = workspace
+        sound:Play()
+
+        -- Original jumpscare image
+        local screenGui = Instance.new("ScreenGui")
+        screenGui.Name = "Aihoi"
+        screenGui.IgnoreGuiInset = true
+        screenGui.DisplayOrder = 999999
+        screenGui.Parent = PlayerGui
+
+        local imageLabel = Instance.new("ImageLabel")
+        imageLabel.BackgroundTransparency = 1
+        imageLabel.BorderSizePixel = 0
+        imageLabel.Position = UDim2.new(0, 0, 0, 0)
+        imageLabel.Size = UDim2.new(1, 0, 1, 0)
+        imageLabel.ScaleType = Enum.ScaleType.Stretch
+        imageLabel.ImageTransparency = 0
+        imageLabel.Image = "rbxassetid://0"
+        imageLabel.Visible = true
+        imageLabel.Parent = screenGui
+
+        task.wait(5)
+
+        screenGui:Destroy()
+        sound:Destroy()
+
+    else
+        print("Entity has damaged the player")
+    end
+end)
+
+print("A-60 dialogue system loaded.")
+
+
+--[[
+
+DEVELOPER NOTE:
+By overwriting 'CrucifixionOverwrite' the default crucifixion callback will be replaced with your custom callback.
+
+entity:SetCallback("CrucifixionOverwrite", function()
+    print("Custom crucifixion callback")
+end)
+
+]]--
+
+---====== Run entity ======---
+
+entity:Run(true)
