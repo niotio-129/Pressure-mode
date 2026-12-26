@@ -7,7 +7,7 @@ local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/Regul
 local entity = Spawner:Create({
 	Entity = {
 		Name = "A-60",
-		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Blitzv2.rbxm",
+		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer models/A60.rbxm",
 		HeightOffset = 0
 	},
 	Lights = {
