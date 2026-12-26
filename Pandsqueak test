@@ -2,7 +2,7 @@
 -- NODE ENTITY CONTROLLER
 -- PANDEMONIUM + PIPSQUEAK
 --==================================================
-]]--
+
 
 if getgenv().VynixuEntitySpawnerV2 then return getgenv().VynixuEntitySpawnerV2 end
 
@@ -70,13 +70,14 @@ local CONFIGS = {
 }
 
 local function getCharacter()
-    local character = Player.Character
+    local character = LocalPlayer.Character
     if not character then return end
 
     local humanoid = character:FindFirstChildOfClass("Humanoid")
     local root = character:FindFirstChild("HumanoidRootPart")
 
     if not humanoid or not root then return end
+
     return character, humanoid, root
 end
 
@@ -88,7 +89,7 @@ local function makeMinigame(duration)
     local gui = Instance.new("ScreenGui")
     gui.Name = "EntityMinigame"
     gui.ResetOnSpawn = false
-    gui.Parent = Player:WaitForChild("PlayerGui")
+    gui.Parent = PlayerGui
 
     local outer = Instance.new("Frame")
     outer.Name = "OuterCircle"
@@ -165,7 +166,12 @@ local function startEntity(entityName)
     local cfg = CONFIGS[entityName]
     if not cfg then return end
 
-    local entity = Spawner:Create({
+    local Spawner = getgenv().VynixuEntitySpawnerV2
+loadstring(game:HttpGet("https://raw.githubusercontent.com/RegularVynixu/Utilities/main/Functions.lua"))()
+if not Spawner then
+    warn("Entity Spawner has not initialized.")
+    return
+end
         Entity = {
             Name = entityName,
             Asset = cfg.Asset,
@@ -255,7 +261,7 @@ local function startEntity(entityName)
 
     -- Detect the player independently of node arrivals.
     local heartbeat
-    heartbeat = RunService.Heartbeat:Connect(function()
+    heartbeat = RunService.Heartbeat:Connect(function(deltaTime)
         if encounterEnded or not entity:IsAlive() then
             heartbeat:Disconnect()
             return
