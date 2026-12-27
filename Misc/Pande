@@ -60,14 +60,16 @@ local entity = Spawner:Create({
 
 		
     
+
 --==================================================
--- REUSABLE PROXIMITY AGGRO SYSTEM
--- NORMAL ENTITY -> AGGRO ENTITY -> MINIGAME
+-- PANDEMONIUM PROXIMITY AGGRO SYSTEM V2
+-- NORMAL -> AGGRO REPLACEMENT -> LOCKER MINIGAME
 --==================================================
 
---====== Services ======
+-- SERVICES
 
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 
@@ -80,31 +82,25 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local CONFIG = {
 
-    -- Aggro model
     AggroName = "Pande Aggro",
+
     AggroAsset = "https://github.com/niotio-129/Pressure-mode/raw/main/Newer%20models/Pande%20%20aggro%20V2.rbxm",
+
     HeightOffset = 0,
 
-    -- Detection
     DetectionDistance = 100,
 
-    -- Pursuit
     ChaseSpeed = 110,
 
-    -- Minigame
     MinigameDuration = 40,
     MaxEnergy = 100,
     EnergyDrain = 29,
     EnergyRegen = 27,
 
-    -- Circle
-    SafeRadius = 27,
-
-    -- Cursor
+    SafeRadius = 17,
     CursorSize = 18,
 
-    -- Hiding
-    IgnoreHiding = true,
+    IgnoreHiding = true
 }
 
 --==================================================
@@ -114,21 +110,39 @@ local CONFIG = {
 local pathBroken = false
 local aggroStarted = false
 local minigameActive = false
-local detectionLoopRunning = false
+local minigameTriggered = false
 
 local aggroEntity = nil
+local chaseTween = nil
 
 --==================================================
--- UTILITY
+-- PLAYER HIDING CHECK
 --==================================================
 
-local function DestroyNormalEntity()
+local function IsPlayerHiding()
 
-    local model = entity.Model
+    local character = LocalPlayer.Character
 
-    if model and model.Parent then
-        model:Destroy()
+    if not character then
+        return false
     end
+
+    return character:GetAttribute("Hiding") == true
+
+end
+
+--==================================================
+-- GET ENTITY PART
+--==================================================
+
+local function GetEntityPart(model)
+
+    if not model then
+        return nil
+    end
+
+    return model.PrimaryPart
+        or model:FindFirstChildWhichIsA("BasePart", true)
 
 end
 
@@ -149,7 +163,7 @@ local function CreateAggroEntity()
         Lights = {
             Flicker = {
                 Enabled = true,
-                Duration = CONFIG.MinigameDuration
+                Duration = 40
             },
             Shatter = false,
             Repair = false
@@ -168,6 +182,591 @@ local function CreateAggroEntity()
             Delay = 0,
             Reversed = false
         },
+
+        Rebounding = {
+            Enabled = false
+        },
+
+        Damage = {
+            Enabled = false,
+            IgnoreHiding = true,
+            Range = 0,
+            Amount = 0
+        },
+
+        Crucifixion = {
+            Enabled = false
+        },
+
+        Death = {
+            Type = "Guiding",
+            Hints = {
+                "You died to who you call Pandemonium.",
+                "That one moves exceptionally tricky.",
+                "Don't mistake its slow speed for extra time to react.",
+                "Find somewhere to hide immediately and beat its minigame."
+            },
+            Cause = "Pandemonium"
+        }
+    })
+
+    --==================================================
+    -- AGGRO MOVEMENT
+    --==================================================
+
+    newEntity:SetCallback("OnStartMoving", function()
+
+        print("PANDEMONIUM AGGRO PURSUIT STARTED")
+
+        task.spawn(function()
+
+            while newEntity.Model
+            and newEntity.Model.Parent do
+
+                local character = LocalPlayer.Character
+
+                local hrp = character
+                    and character:FindFirstChild("HumanoidRootPart")
+
+                local model = newEntity.Model
+                local part = GetEntityPart(model)
+
+                if hrp and part then
+
+                    part.CanCollide = false
+
+                    local distance = (
+                        hrp.Position - part.Position
+                    ).Magnitude
+
+                    local duration = math.max(
+                        0.05,
+                        distance / CONFIG.ChaseSpeed
+                    )
+
+                    if chaseTween then
+                        chaseTween:Cancel()
+                    end
+
+                    chaseTween = TweenService:Create(
+                        part,
+
+                        TweenInfo.new(
+                            duration,
+                            Enum.EasingStyle.Linear,
+                            Enum.EasingDirection.InOut
+                        ),
+
+                        {
+                            CFrame = hrp.CFrame
+                        }
+                    )
+
+                    chaseTween:Play()
+
+                    chaseTween.Completed:Wait()
+
+                else
+
+                    task.wait(0.1)
+
+                end
+
+            end
+
+            if chaseTween then
+                chaseTween:Cancel()
+                chaseTween = nil
+            end
+
+        end)
+
+    end)
+
+    return newEntity
+
+end
+
+--==================================================
+-- MINIGAME
+--==================================================
+
+local function StartMinigame()
+
+    if minigameActive or minigameTriggered then
+        return false
+    end
+
+    minigameActive = true
+    minigameTriggered = true
+
+    print("PANDEMONIUM MINIGAME STARTED")
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "AggroMinigame"
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 999999
+    gui.ResetOnSpawn = false
+    gui.Parent = PlayerGui
+
+    -- TARGET CIRCLE
+
+    local target = Instance.new("Frame")
+    target.Name = "Target"
+    target.Size = UDim2.fromOffset(64, 64)
+    target.Position = UDim2.fromScale(0.5, 0.5)
+    target.AnchorPoint = Vector2.new(0.5, 0.5)
+    target.BackgroundTransparency = 1
+    target.Parent = gui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(1, 0)
+    corner.Parent = target
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = 3
+    stroke.Color = Color3.new(1, 1, 1)
+    stroke.Parent = target
+
+    -- CURSOR
+
+    local cursor = Instance.new("Frame")
+    cursor.Name = "Cursor"
+    cursor.Size = UDim2.fromOffset(
+        CONFIG.CursorSize,
+        CONFIG.CursorSize
+    )
+    cursor.Position = UDim2.fromScale(0.5, 0.5)
+    cursor.AnchorPoint = Vector2.new(0.5, 0.5)
+    cursor.BackgroundColor3 = Color3.new(1, 1, 1)
+    cursor.BorderSizePixel = 0
+    cursor.Parent = gui
+
+    local cursorCorner = Instance.new("UICorner")
+    cursorCorner.CornerRadius = UDim.new(1, 0)
+    cursorCorner.Parent = cursor
+
+    -- ENERGY BAR
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.fromOffset(220, 12)
+    bar.Position = UDim2.new(0.5, 0, 0.5, 90)
+    bar.AnchorPoint = Vector2.new(0.5, 0.5)
+    bar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    bar.BorderSizePixel = 0
+    bar.Parent = gui
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.fromScale(1, 1)
+    fill.BackgroundColor3 = Color3.new(1, 1, 1)
+    fill.BorderSizePixel = 0
+    fill.Parent = bar
+
+    -- VARIABLES
+
+    local energy = CONFIG.MaxEnergy
+    local offset = Vector2.zero
+    local drift = Vector2.zero
+
+    local elapsed = 0
+    local impulseTimer = 0
+
+    local finished = false
+    local survived = false
+
+    -- INPUT
+
+    local inputConnection =
+        UserInputService.InputChanged:Connect(function(input)
+
+            if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+
+                offset += Vector2.new(
+                    input.Delta.X,
+                    input.Delta.Y
+                ) * 1.15
+
+            end
+
+        end)
+
+    -- UPDATE
+
+    local updateConnection
+
+    updateConnection = RunService.RenderStepped:Connect(function(dt)
+
+        if finished then
+            return
+        end
+
+        elapsed += dt
+        impulseTimer += dt
+
+        if impulseTimer >= 1.3 then
+
+            impulseTimer = 0
+
+            drift = Vector2.new(
+                math.random(-180, 180),
+                math.random(-180, 180)
+            )
+
+        end
+
+        offset += drift * dt
+
+        local viewport = workspace.CurrentCamera.ViewportSize
+
+        offset = Vector2.new(
+            math.clamp(offset.X, -viewport.X * 0.42, viewport.X * 0.42),
+            math.clamp(offset.Y, -viewport.Y * 0.42, viewport.Y * 0.42)
+        )
+
+        cursor.Position = UDim2.new(
+            0.5, offset.X,
+            0.5, offset.Y
+        )
+
+        -- ENERGY
+
+        if offset.Magnitude <= CONFIG.SafeRadius then
+
+            energy = math.min(
+                CONFIG.MaxEnergy,
+                energy + CONFIG.EnergyRegen * dt
+            )
+
+        else
+
+            energy = math.max(
+                0,
+                energy - CONFIG.EnergyDrain * dt
+            )
+
+        end
+
+        fill.Size = UDim2.fromScale(
+            energy / CONFIG.MaxEnergy,
+            1
+        )
+
+        -- FAILURE
+
+        if energy <= 0 then
+
+            finished = true
+            survived = false
+
+            print("MINIGAME FAILED")
+
+            return
+
+        end
+
+        -- SUCCESS
+
+        if elapsed >= CONFIG.MinigameDuration then
+
+            finished = true
+            survived = true
+
+            print("MINIGAME COMPLETED")
+
+        end
+
+    end)
+
+    -- WAIT
+
+    repeat
+        task.wait()
+    until finished
+
+    -- CLEANUP
+
+    inputConnection:Disconnect()
+    updateConnection:Disconnect()
+
+    gui:Destroy()
+
+    minigameActive = false
+
+    return survived
+
+end
+
+--==================================================
+-- PROXIMITY DETECTION
+--==================================================
+
+local function CheckPlayerDistance()
+
+    if pathBroken then
+        return false
+    end
+
+    local character = LocalPlayer.Character
+
+    local hrp = character
+        and character:FindFirstChild("HumanoidRootPart")
+
+    local model = entity.Model
+
+    if not hrp or not model or not model.Parent then
+        return false
+    end
+
+    local part = GetEntityPart(model)
+
+    if not part then
+        return false
+    end
+
+    local distance = (
+        hrp.Position - part.Position
+    ).Magnitude
+
+    -- IMPORTANT:
+    -- No hiding check here.
+    -- Proximity detection works inside and outside lockers.
+
+    return distance <= CONFIG.DetectionDistance
+
+end
+
+--==================================================
+-- AGGRO TRANSITION
+--==================================================
+
+local function ActivateAggro()
+
+    if aggroStarted then
+        return
+    end
+
+    aggroStarted = true
+    pathBroken = true
+
+    print("PANDEMONIUM NODE PATH INTERRUPTED")
+
+    -- CREATE REPLACEMENT FIRST
+
+    local success, result = pcall(function()
+
+        aggroEntity = CreateAggroEntity()
+
+        if not aggroEntity then
+            error("Aggro creation returned nil")
+        end
+
+    end)
+
+    if not success then
+
+        warn("AGGRO CREATION FAILED:", result)
+
+        aggroStarted = false
+        pathBroken = false
+
+        return
+
+    end
+
+    -- START REPLACEMENT
+
+    local runSuccess, runError = pcall(function()
+
+        aggroEntity:Run(true)
+
+    end)
+
+    if not runSuccess then
+
+        warn("AGGRO RUN FAILED:", runError)
+
+        return
+
+    end
+
+    -- REMOVE ORIGINAL MODEL
+
+    local originalModel = entity.Model
+
+    if originalModel and originalModel.Parent then
+        originalModel:Destroy()
+    end
+
+    print("NORMAL PANDEMONIUM REPLACED BY AGGRO PANDEMONIUM")
+
+    --==================================================
+    -- LOCKER-ONLY MINIGAME TRIGGER
+    --==================================================
+
+    task.spawn(function()
+
+        while aggroEntity
+        and not minigameTriggered do
+
+            if IsPlayerHiding() then
+
+                print("PLAYER ENTERED LOCKER")
+
+                local success, survived = pcall(StartMinigame)
+
+                if not success then
+
+                    warn("MINIGAME ERROR:", survived)
+
+                    break
+
+                end
+
+                if survived then
+
+                    print("PLAYER SURVIVED MINIGAME")
+
+                else
+
+                    print("PLAYER FAILED MINIGAME")
+
+                end
+
+                break
+
+            end
+
+            task.wait(0.1)
+
+        end
+
+    end)
+
+end
+
+--==================================================
+-- NORMAL ENTITY CALLBACKS
+--==================================================
+
+entity:SetCallback("OnSpawned", function()
+
+    print("Normal Pandemonium spawned")
+
+    pcall(function()
+
+        require(
+            PlayerGui.MainUI.Initiator.Main_Game
+        ).caption("We meet again.", true)
+
+        task.wait(4)
+
+        require(
+            PlayerGui.MainUI.Initiator.Main_Game
+        ).caption("HIDE", true)
+
+    end)
+
+    task.spawn(function()
+
+        task.wait(30)
+
+        if not pathBroken then
+
+            local model = entity.Model
+
+            if model and model.Parent then
+                model:Destroy()
+            end
+
+        end
+
+    end)
+
+end)
+
+--==================================================
+-- PROXIMITY MONITOR
+--==================================================
+
+entity:SetCallback("OnStartMoving", function()
+
+    print("Normal Pandemonium started moving")
+
+    task.spawn(function()
+
+        while entity.Model
+        and entity.Model.Parent
+        and not pathBroken do
+
+            if CheckPlayerDistance() then
+
+                ActivateAggro()
+
+                break
+
+            end
+
+            task.wait(0.1)
+
+        end
+
+    end)
+
+end)
+
+--==================================================
+-- OTHER CALLBACKS
+--==================================================
+
+entity:SetCallback("OnEnterRoom", function(room, firstTime)
+
+    print("Entity entered room:", room.Name, firstTime)
+
+end)
+
+entity:SetCallback("OnLookAt", function(lineOfSight)
+
+    print("Player looking:", lineOfSight)
+
+end)
+
+entity:SetCallback("OnRebounding", function(startOfRebound)
+
+    print("Rebounding:", startOfRebound)
+
+end)
+
+entity:SetCallback("OnDespawning", function()
+
+    print("Entity despawning")
+
+end)
+
+entity:SetCallback("OnDespawned", function()
+
+    print("Entity despawned")
+
+end)
+
+entity:SetCallback("OnDamagePlayer", function(newHealth)
+
+    if newHealth <= 0 then
+        print("Entity killed player")
+    else
+        print("Entity damaged player")
+    end
+
+end)
+
+--==================================================
+-- RUN
+--==================================================
+
+entity:Run(true)
+
+print("PANDEMONIUM PROXIMITY SYSTEM V2 LOADED")
+
 
         Rebounding = {
             Enabled = false
