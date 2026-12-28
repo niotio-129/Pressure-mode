@@ -25,7 +25,12 @@ local MAX_COOLDOWN = 150
 
 local EXCLUDED_DOORS = {
     [50] = true,
-    [100] = true
+    [100] = true,
+    [49] = true,
+    [48] = true,
+    [51] = true,
+    [89] = true,
+    [99] = true
 }
 
 local SPECIAL_START_CHANCE = 5
