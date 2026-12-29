@@ -6,20 +6,20 @@ local Spawner = loadstring(game:HttpGet("https://raw.githubusercontent.com/Regul
 
 local entity = Spawner:Create({
 	Entity = {
-		Name = "A60",
+		Name = "A-60'",
 		Asset = "https://github.com/niotio-129/Pressure-mode/raw/main/Misc/Misc models/60rd.rbxm",
 		HeightOffset = 0
 	},
 	Lights = {
 		Flicker = {
-			Enabled = false,
-			Duration = 1
+			Enabled = true,
+			Duration = 7
 		},
 		Shatter = true,
 		Repair = false
 	},
 	Earthquake = {
-		Enabled = true 
+		Enabled = false
 	},
 	CameraShake = {
 		Enabled = true,
@@ -53,14 +53,14 @@ local entity = Spawner:Create({
 	},
 	Death = {
 		Type = "Guiding", -- "Curious"
-		"You died to who they call..",
-       "A-60?",
-			"Hold up.",
+		Hints = {"You died to who they call..", 
+      "A-60?",
+		  "Hold up.",
 			"Why are there multiple of them?",
-			"Just use what youfe learned from rush or ambush while me and starlight investigate whats happening."
+			"Just use what you've learned from rush or ambush while me and starlight investigate whats happening."
 		},
 		Cause = "R&D A-60"
-	}
+    }
 })
 
 ---====== Debug entity ======---
